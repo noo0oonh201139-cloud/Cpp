@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عدّاد الكلمات في C++</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/*
+VOICE: معلّم صبور وواضح، خطوة بخطوة، للمبتدئين تمامًا.
+IDEA: محرر برمجي حيّ + "طاولة مختبر" نرى عليها المتغيرات c و word و freq وهي تتغير.
+PICTURE: شريط حروف الجملة، صندوقا c و word، وجدول map يتحدث مع كل خطوة.
+COLOUR/TYPE: كحلي غالب، تركوازي للحركة والنجاح، بنفسجي للمفاتيح والمصطلحات؛ Cairo للنص و JetBrains Mono للكود.
+LAYOUT: رأس ثابت بشريط تقدم من 8 مراحل، مرحلة واحدة في كل شاشة، أعمدة تنطوي لعمود واحد على الجوال.
+*/
+:root{
+  --bg:#f3f6fb; --surface:#ffffff; --surface2:#f7f9fd; --ink:#0f1d3a; --muted:#56637f; --line:#dde4ef;
+  --navy:#0f1f3d; --head:#0f1f3d; --head-ink:#ffffff;
+  --teal:#0c9c8f; --teal-strong:#087a70; --teal-soft:#dcf5f1;
+  --violet:#6d4aff; --violet-soft:#ece6ff;
+  --ok:#15803d; --ok-soft:#dcfce7; --bad:#c62828; --bad-soft:#fde2e2; --warn:#b45309; --warn-soft:#fff1d6;
+  --code-bg:#0c1730; --code-line:#13234a; --code-ink:#dbe6ff; --code-hl:#1d3b5e;
+  --shadow:0 1px 2px rgba(15,31,61,.06),0 6px 20px rgba(15,31,61,.07);
+  --f-body:"Cairo",system-ui,"Segoe UI",Tahoma,sans-serif;
+  --f-code:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0a1428; --surface:#111f3b; --surface2:#0e1a33; --ink:#e7eefc; --muted:#9daecd; --line:#233660;
+    --head:#060e1f; --teal:#2dd4bf; --teal-strong:#5eead4; --teal-soft:#0f3a40;
+    --violet:#a48bff; --violet-soft:#2a2352; --ok:#4ade80; --ok-soft:#123a24; --bad:#f87171; --bad-soft:#40181c; --warn:#fbbf24; --warn-soft:#3a2a0c;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0a1428; --surface:#111f3b; --surface2:#0e1a33; --ink:#e7eefc; --muted:#9daecd; --line:#233660;
+  --head:#060e1f; --teal:#2dd4bf; --teal-strong:#5eead4; --teal-soft:#0f3a40;
+  --violet:#a48bff; --violet-soft:#2a2352; --ok:#4ade80; --ok-soft:#123a24; --bad:#f87171; --bad-soft:#40181c; --warn:#fbbf24; --warn-soft:#3a2a0c;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25); color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:120px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--f-body);overflow-x:clip}
+button{font:inherit;cursor:pointer}
+code,.mono{font-family:var(--f-code);direction:ltr;unicode-bidi:isolate}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* header */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--head)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--head);color:var(--head-ink);box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.hrow{display:flex;align-items:center;gap:12px;padding-block:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;flex:1}
+.brand svg{flex:none}
+.hbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-weight:600;font-size:14px}
+.hbtn:hover{background:rgba(255,255,255,.1)}
+.steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.steps::-webkit-scrollbar{display:none}
+.step{flex:none;display:flex;align-items:center;gap:6px;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#c9d6f2;font-size:13px;font-weight:600}
+.step b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.12);font-size:12px}
+.step.seen{color:#fff}
+.step.seen b{background:#2dd4bf;color:#062a27}
+.step.on{background:#fff;color:#0f1f3d;border-color:#fff}
+.step.on b{background:#7c5cff;color:#fff}
+.bar{height:5px;background:rgba(255,255,255,.12)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2dd4bf,#8b6cff);transition:width .5s ease}
+
+/* stages */
+main{padding-block:28px 40px}
+.stage{display:none;animation:in .45s ease}
+.stage.on{display:block}
+@keyframes in{from{opacity:.0;transform:translateY(10px)}to{opacity:1;transform:none}}
+h1,h2,h3{line-height:1.25;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3.4vw,32px);font-weight:800}
+h3{font-size:19px;font-weight:700}
+.lead{color:var(--muted);font-size:17px;max-width:70ch;margin:8px 0 22px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:15px;transition:transform .12s,background .2s}
+.btn:hover{background:var(--surface2)}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.pri:hover{background:var(--teal-strong)}
+:root[data-theme="dark"] .btn.pri{color:#062a27}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.pri{color:#062a27}}
+.btn.vio{background:var(--violet);border-color:var(--violet);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:28px}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--violet-soft);color:var(--violet);font-size:13px;font-weight:700}
+.ic{width:20px;height:20px;flex:none}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero h1{font-size:clamp(30px,4.6vw,48px);font-weight:800;line-height:1.2}
+.hero h1 span{color:var(--teal)}
+.goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:22px 0}
+.goal{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+.goal code{display:inline-block;padding:1px 8px;border-radius:8px;background:var(--violet-soft);color:var(--violet);font-size:13px;font-weight:600;white-space:nowrap}
+.goal p{margin:2px 0 0;font-size:14px;color:var(--muted);line-height:1.5}
+.machine{background:var(--code-bg);border-radius:22px;padding:22px;color:var(--code-ink);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.machine::after{content:"";position:absolute;inset:auto -60px -80px auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,255,.35),transparent 70%)}
+.mlabel{font-size:13px;color:#8fa3cc;margin-bottom:6px}
+.msent{direction:ltr;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.msent span{padding:4px 10px;border-radius:8px;background:#162a52;font-family:var(--f-code);font-size:14px;animation:bob 3s ease-in-out infinite}
+.msent span:nth-child(2n){animation-delay:.4s}.msent span:nth-child(3n){animation-delay:.8s}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.marrow{text-align:center;color:#2dd4bf;font-size:22px;margin:4px 0 10px}
+.mtable{direction:ltr;display:grid;gap:6px;position:relative;z-index:1}
+.mtable div{display:flex;align-items:center;gap:10px;font-family:var(--f-code)}
+.mtable em{font-style:normal;flex:none;width:80px;color:#c4b5fd}
+.mtable i{display:block;height:22px;border-radius:6px;background:linear-gradient(90deg,#14b8a6,#2dd4bf);transform-origin:left;animation:grow 1.2s ease both}
+.mtable b{color:#5eead4}
+@keyframes grow{from{transform:scaleX(0)}}
+
+/* code editor */
+.editor{background:var(--code-bg);border-radius:16px;overflow:hidden;box-shadow:var(--shadow);direction:ltr}
+.etop{display:flex;align-items:center;gap:6px;padding:10px 14px;background:#0a1328;color:#8fa3cc;font:13px var(--f-code)}
+.etop i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.etop i+i{background:#febc2e}.etop i+i+i{background:#28c840}
+.etop span{margin-left:8px}
+.code{overflow-x:auto;padding:8px 0;font:14px/1.75 var(--f-code);color:var(--code-ink)}
+.ln{display:flex;min-width:max-content;padding-right:16px;border-left:3px solid transparent;transition:background .2s}
+.ln .no{flex:none;width:44px;text-align:right;padding-right:14px;color:#4f6496;user-select:none}
+.ln pre{margin:0;font:inherit;white-space:pre}
+.ln.click{cursor:pointer}
+.ln.click:hover{background:var(--code-line)}
+.ln.hl{background:var(--code-hl);border-left-color:#2dd4bf}
+.ln.hl .no{color:#5eead4}
+.ln.dim{opacity:.55}
+.k{color:#c792ea}.t{color:#5eead4}.f{color:#82aaff}.s{color:#f6c177}.p{color:#ff7eb6}.n{color:#f78c6c}.o{color:#89ddff}
+
+.explain h3{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.explain .codeline{display:block;direction:ltr;text-align:left;background:var(--code-bg);color:var(--code-ink);padding:10px 14px;border-radius:12px;font-size:14px;overflow-x:auto;white-space:pre;margin:10px 0 14px}
+.box{border-radius:14px;padding:12px 14px;margin-top:12px}
+.box.ex{background:var(--teal-soft)}
+.box.ex strong{color:var(--teal-strong)}
+.box.tip{background:var(--warn-soft)}
+.terms{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.term{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--surface2);font-size:14px;line-height:1.5}
+.term code{color:var(--violet);font-weight:600}
+.hint{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin-bottom:10px}
+
+/* simulation */
+.strip{direction:ltr;display:flex;flex-wrap:wrap;gap:4px;padding:14px;border-radius:16px;background:var(--surface2);border:1px dashed var(--line)}
+.ch{width:30px;height:38px;display:grid;place-items:center;border-radius:8px;background:var(--surface);border:1px solid var(--line);font:600 16px var(--f-code);color:var(--ink);transition:all .2s;position:relative}
+.ch.sp{color:var(--muted);font-size:13px}
+.ch.done{opacity:.4}
+.ch.w{background:var(--teal-soft);border-color:var(--teal);opacity:1}
+.ch.cur{background:var(--violet);border-color:var(--violet);color:#fff;transform:translateY(-4px) scale(1.08);opacity:1;box-shadow:0 6px 14px rgba(109,74,255,.35)}
+.ch.end{width:auto;padding:0 8px;font:600 12px var(--f-body);color:var(--muted);border-style:dashed}
+.ch.end.cur{color:#fff}
+.vars{display:grid;grid-template-columns:minmax(0,.6fr) minmax(0,1.4fr);gap:12px;margin-top:14px}
+@media(max-width:520px){.vars{grid-template-columns:minmax(0,1fr)}}
+.var{border-radius:16px;padding:12px 14px;background:var(--surface);border:1px solid var(--line)}
+.var .vn{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.var .vv{direction:ltr;text-align:left;font:700 24px var(--f-code);min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:2px;overflow-wrap:anywhere}
+.var .vv .q{color:var(--muted);font-weight:400}
+.var .vv .pop{color:var(--teal);display:inline-block;animation:pop .5s ease}
+@keyframes pop{0%{transform:translateY(-14px) scale(1.6);opacity:0}100%{transform:none;opacity:1}}
+.var.flash{animation:flashb .7s ease}
+@keyframes flashb{0%{box-shadow:0 0 0 0 rgba(45,212,191,.7)}100%{box-shadow:0 0 0 14px rgba(45,212,191,0)}}
+.msg{margin-top:14px;border-radius:16px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);min-height:96px}
+.msg.done{border-color:var(--teal);background:var(--teal-soft)}
+.msg.fin{border-color:var(--violet);background:var(--violet-soft)}
+.msg ol{margin:8px 0 0;padding-inline-start:22px}
+.msg li{margin:4px 0}
+.badge{display:inline-flex;align-items:center;gap:6px;font-weight:800;padding:2px 12px;border-radius:999px;background:var(--teal);color:#fff;font-size:14px}
+.badge.v{background:var(--violet)}
+.fly{display:inline-block;padding:2px 10px;border-radius:8px;background:var(--violet);color:#fff;font:600 14px var(--f-code);animation:fly .8s ease}
+@keyframes fly{0%{transform:translateX(60px);opacity:0}100%{transform:none;opacity:1}}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.speed{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-inline-start:auto}
+.speed input{width:130px;accent-color:var(--teal)}
+.counter{font-size:14px;color:var(--muted);margin-top:8px}
+.custom{display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;border-radius:12px;background:var(--violet-soft);font-size:14px}
+.custom.on{display:flex}
+.custom button{border:0;background:none;color:var(--violet);font-weight:700;text-decoration:underline;min-height:32px}
+.minicode .code{font-size:13px;padding:6px 0}
+
+/* map table */
+.mapt{width:100%;border-collapse:separate;border-spacing:0 6px}
+.mapt th{font-size:13px;color:var(--muted);text-align:right;font-weight:600;padding:0 12px}
+.mapt td{background:var(--surface2);padding:8px 12px;border-block:1px solid var(--line)}
+.mapt td:first-child{border-inline-start:1px solid var(--line);border-radius:0 10px 10px 0}
+.mapt td:last-child{border-inline-end:1px solid var(--line);border-radius:10px 0 0 10px}
+.mapt td.key{font:600 15px var(--f-code);color:var(--violet);direction:ltr;text-align:right}
+.mapt td.val{font:800 18px var(--f-code);color:var(--teal-strong);text-align:center;width:90px}
+.mapt .barc{width:40%}
+.mapt .barc i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--teal),var(--violet));transition:width .4s}
+.mapt tr.new td{animation:newrow .9s ease}
+.mapt tr.up td{animation:uprow .9s ease}
+.mapt tr.up td.val span,.mapt tr.new td.val span{display:inline-block;animation:bump .6s ease}
+@keyframes newrow{0%{background:var(--violet-soft);transform:translateX(-20px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes uprow{0%,40%{background:var(--teal-soft)}}
+@keyframes bump{40%{transform:scale(1.8)}}
+.empty{color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:12px;font-size:14px}
+.words{display:flex;flex-wrap:wrap;gap:8px;direction:ltr;margin-bottom:14px}
+.wd{padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font:600 15px var(--f-code);transition:all .25s}
+.wd.done{opacity:.45}
+.wd.cur{background:var(--violet);color:#fff;border-color:var(--violet);transform:scale(1.08)}
+.ops{display:grid;gap:8px;margin-top:12px}
+.op{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);animation:in .4s ease both}
+.op:nth-child(2){animation-delay:.25s}.op:nth-child(3){animation-delay:.5s}
+.op b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-size:13px}
+.result{margin-top:14px;padding:14px;border-radius:14px;background:var(--ok-soft);color:var(--ok);font-weight:700;display:none}
+.result.on{display:block;animation:in .4s ease}
+
+/* last word */
+.endline{direction:ltr;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--line)}
+.endline .wd2{padding:6px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font:600 15px var(--f-code)}
+.endline .spc{padding:4px 8px;border-radius:8px;background:var(--teal-soft);color:var(--teal-strong);font:600 12px var(--f-code)}
+.endline .last{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.endline .nos{padding:4px 8px;border-radius:8px;border:2px dashed var(--bad);color:var(--bad);font:600 12px var(--f-body)}
+.seg{display:inline-flex;padding:4px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);gap:4px;flex-wrap:wrap}
+.seg button{min-height:40px;border:0;border-radius:10px;padding:6px 14px;background:transparent;color:var(--muted);font-weight:700}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:700px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.warnrow td{background:var(--bad-soft)!important}
+
+/* print */
+.tokens{direction:ltr;display:flex;flex-wrap:wrap;gap:6px;padding:12px;border-radius:14px;background:var(--code-bg)}
+.tok{border:1px solid #2a3f6e;background:#13234a;color:var(--code-ink);border-radius:8px;padding:6px 10px;font:600 14px var(--f-code);min-height:40px}
+.tok:hover,.tok.on{border-color:#2dd4bf;background:#1d3b5e}
+.pairs{display:flex;flex-wrap:wrap;gap:10px;direction:ltr;margin:14px 0}
+.pair{display:flex;border-radius:12px;overflow:hidden;border:2px solid var(--line);transition:all .3s;font-family:var(--f-code)}
+.pair span{padding:8px 12px}
+.pair .pf{background:var(--violet-soft);color:var(--violet)}
+.pair .ps{background:var(--teal-soft);color:var(--teal-strong);font-weight:800}
+.pair.on{border-color:var(--violet);transform:translateY(-4px);box-shadow:var(--shadow)}
+.pair.done{opacity:.5}
+.pvals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:560px){.pvals{grid-template-columns:minmax(0,1fr)}}
+.console{direction:ltr;text-align:left;background:#050b18;color:#e2e8f0;border-radius:14px;padding:14px 16px;font:15px/1.9 var(--f-code);min-height:150px;margin-top:14px}
+.console .pr{color:#5eead4}
+.console .nl{color:#7c8db5;font-size:12px;margin-left:10px}
+.console .ln2{animation:in .4s ease}
+.caret{display:inline-block;width:9px;height:18px;background:#5eead4;vertical-align:middle;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* quiz */
+.qs{display:grid;gap:16px}
+.q h3{font-size:17px;margin-bottom:10px}
+.q h3 .qn{color:var(--teal-strong);margin-inline-end:6px}
+.opts{display:grid;gap:8px}
+.opt{text-align:start;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink);font-size:15px;line-height:1.5;display:flex;gap:10px;align-items:center}
+.opt:hover:not(:disabled){border-color:var(--teal)}
+.opt:disabled{cursor:default}
+.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.opt .l{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font-weight:800;font-size:13px}
+.fb{display:none;margin-top:10px;padding:10px 14px;border-radius:12px;font-size:15px}
+.fb.on{display:block;animation:in .35s ease}
+.fb.ok{background:var(--ok-soft);color:var(--ok)}
+.fb.no{background:var(--bad-soft);color:var(--bad)}
+.fb p{margin:4px 0 0;color:var(--ink)}
+.score{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.score .big{font:800 34px var(--f-body);color:var(--teal-strong)}
+
+/* challenge */
+textarea{width:100%;min-height:110px;resize:vertical;border-radius:14px;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink);padding:12px 14px;font:16px/1.6 var(--f-code);direction:ltr;text-align:left}
+textarea:focus{border-color:var(--teal);outline:none}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.stat{padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--line)}
+.stat b{display:block;font:800 30px var(--f-code);color:var(--teal-strong)}
+.stat span{font-size:14px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;direction:ltr}
+.chip{padding:3px 10px;border-radius:8px;background:var(--violet-soft);color:var(--violet);font:600 14px var(--f-code)}
+.small{font-size:13px;color:var(--muted)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.presets button{min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;font-weight:600}
+.presets button:hover{border-color:var(--teal)}
+.err{color:var(--bad);font-weight:700;display:none;margin-top:8px}
+.err.on{display:block}
+.finish{margin-top:22px;text-align:center;padding:24px;border-radius:18px;background:linear-gradient(135deg,var(--teal-soft),var(--violet-soft))}
+
+.credit{display:inline-flex;align-items:center;gap:12px;margin:0 0 22px;padding:10px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.credit .ic{width:28px;height:28px;color:var(--violet)}
+.credit div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;line-height:1.4}
+.credit span{font-size:13px;color:var(--muted)}
+.credit b{font-size:17px;color:var(--ink)}
+.credit small{font-size:14px;color:var(--teal-strong);font-weight:700}
+footer{border-top:1px solid var(--line);padding-block:18px;text-align:center;font-size:14px;color:var(--muted)}
+footer b{color:var(--ink)}
+@media(max-width:600px){
+  .card{padding:16px;border-radius:16px}
+  .brand span{font-size:15px}
+  .hbtn .t{display:none}
+  .ch{width:26px;height:34px;font-size:14px}
+  .speed{margin-inline-start:0;width:100%}
+  .speed input{flex:1}
+}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 1 1 4 0v6M13 10V4a2 2 0 1 1 4 0v8M9 11a2 2 0 1 0-4 0v3a8 8 0 0 0 16 0v-4a2 2 0 1 0-4 0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 4v16"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-cap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></symbol>
+</svg>
+
+<header>
+  <div class="wrap">
+    <div class="hrow">
+      <div class="brand"><svg class="ic" style="color:#2dd4bf"><use href="#i-cap"/></svg><span>عدّاد الكلمات في C++</span></div>
+      <button class="hbtn" id="restartLesson" type="button"><svg class="ic"><use href="#i-reset"/></svg><span class="t">إعادة الدرس</span></button>
+    </div>
+    <nav class="steps" id="steps" aria-label="مراحل الدرس"></nav>
+  </div>
+  <div class="bar"><i id="barFill"></i></div>
+</header>
+
+<main class="wrap">
+
+<!-- 0: start -->
+<section class="stage on" data-name="البداية">
+  <div class="hero">
+    <div>
+      <span class="tag">درس تفاعلي · مستوى مبتدئ</span>
+      <h1 style="margin-top:12px">كيف يحسب الكمبيوتر <span>تكرار الكلمات</span> باستخدام C++؟</h1>
+      <p class="lead">سنأخذ جملة بسيطة ونراقب البرنامج وهو يقرأها حرفًا حرفًا، يجمع الحروف في كلمات، ثم يعدّ كم مرة ظهرت كل كلمة. لا تحتاج أي خبرة سابقة.</p>
+      <div class="credit"><svg class="ic"><use href="#i-cap"/></svg><div><span>إعداد المدربة</span><b>نوره الغامدي</b><small>إدارة تعليم جازان</small></div></div>
+      <div class="row">
+        <button class="btn pri" type="button" data-go="1"><svg class="ic"><use href="#i-play"/></svg>ابدأ التعلم</button>
+        <button class="btn" type="button" data-go="2">اذهب مباشرة إلى المحاكاة</button>
+      </div>
+    </div>
+    <div class="machine" aria-label="فكرة البرنامج">
+      <div class="mlabel">المدخل: الجملة</div>
+      <div class="msent" id="heroSent"></div>
+      <div class="marrow">↓ البرنامج يعدّ ↓</div>
+      <div class="mlabel">المخرج: map بعدد التكرار</div>
+      <div class="mtable" id="heroMap"></div>
+    </div>
+  </div>
+  <h3 style="margin-top:30px">ماذا ستتعلم في هذا الدرس؟</h3>
+  <div class="goals" id="goals"></div>
+</section>
+
+<!-- 1: code -->
+<section class="stage" data-name="شرح الكود">
+  <h2>الكود سطرًا سطرًا</h2>
+  <p class="lead">اضغط على أي سطر في المحرر ليظهر شرحه بلغة بسيطة مع مثال صغير والمصطلحات المهمة.</p>
+  <div class="grid2">
+    <div>
+      <div class="hint"><svg class="ic"><use href="#i-hand"/></svg>اضغط على سطر لشرحه، أو استخدم الأسهم للتنقل.</div>
+      <div class="editor"><div class="etop"><i></i><i></i><i></i><span>main.cpp</span></div><div class="code" id="codeMain" role="list"></div></div>
+    </div>
+    <div class="card explain" id="explain" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- 2: char sim -->
+<section class="stage" data-name="تجميع الحروف">
+  <h2>محاكاة تجميع الحروف</h2>
+  <p class="lead">هذا أهم جزء. الحلقة <code>for (auto c : text)</code> تأخذ حرفًا واحدًا في كل دورة. راقب ماذا يحدث للمتغيرين <code>c</code> و<code>word</code> وللقاموس <code>freq</code>.</p>
+  <div class="custom" id="customNote"><span>تعمل المحاكاة الآن على جملتك من التحدي.</span><button type="button" id="backOriginal">ارجع إلى الجملة الأصلية</button></div>
+  <div class="grid2">
+    <div>
+      <div class="strip" id="strip"></div>
+      <div class="vars">
+        <div class="var" id="varC"><div class="vn"><span>الحرف الحالي</span><code>char c</code></div><div class="vv" id="cVal"><span class="q">—</span></div></div>
+        <div class="var" id="varW"><div class="vn"><span>الكلمة التي نجمعها</span><code>string word</code></div><div class="vv" id="wVal"><span class="q">""</span></div></div>
+      </div>
+      <div class="msg" id="simMsg" aria-live="polite"></div>
+      <div class="ctrl">
+        <button class="btn" type="button" id="simPrev"><svg class="ic"><use href="#i-prev"/></svg>السابق</button>
+        <button class="btn pri" type="button" id="simNext">الحرف التالي<svg class="ic"><use href="#i-next"/></svg></button>
+        <button class="btn vio" type="button" id="simAuto"><svg class="ic"><use href="#i-play"/></svg><span>تشغيل تلقائي</span></button>
+        <button class="btn" type="button" id="simReset"><svg class="ic"><use href="#i-reset"/></svg>إعادة المحاكاة</button>
+        <label class="speed" for="simSpeed">بطيء<input type="range" id="simSpeed" min="100" max="1500" value="800">سريع</label>
+      </div>
+      <div class="counter" id="simCount"></div>
+    </div>
+    <div style="display:grid;gap:16px">
+      <div class="card"><h3 style="margin-bottom:8px;display:flex;gap:8px;align-items:center"><svg class="ic" style="color:var(--violet)"><use href="#i-table"/></svg>القاموس <code>freq</code></h3><div id="simMap"></div></div>
+      <div class="minicode"><div class="editor"><div class="etop"><i></i><i></i><i></i><span>السطر المنفّذ الآن</span></div><div class="code" id="codeSim"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3: map sim -->
+<section class="stage" data-name="عمل map">
+  <h2>كيف يعمل <code>map</code>؟</h2>
+  <p class="lead"><code>map</code> مثل دفتر عناوين: لكل <b>مفتاح</b> (Key) <b>قيمة</b> (Value) واحدة. هنا المفتاح هو الكلمة، والقيمة هي عدد مرات ظهورها. لا يمكن أن يتكرر المفتاح، ويُرتّب <code>map</code> المفاتيح أبجديًا تلقائيًا.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-bottom:10px">الكلمات المكتملة بالترتيب</h3>
+      <div class="words" id="mWords"></div>
+      <div id="mOps"></div>
+      <div class="ctrl">
+        <button class="btn pri" type="button" id="mNext">الكلمة التالية<svg class="ic"><use href="#i-next"/></svg></button>
+        <button class="btn vio" type="button" id="mAuto"><svg class="ic"><use href="#i-play"/></svg><span>تشغيل تلقائي</span></button>
+        <button class="btn" type="button" id="mReset"><svg class="ic"><use href="#i-reset"/></svg>إعادة</button>
+        <label class="speed" for="mSpeed">بطيء<input type="range" id="mSpeed" min="100" max="1500" value="700">سريع</label>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:6px;display:flex;gap:8px;align-items:center"><svg class="ic" style="color:var(--violet)"><use href="#i-table"/></svg><code>map&lt;string, int&gt; freq</code></h3>
+      <div id="mMap"></div>
+      <div class="result" id="mResult"></div>
+    </div>
+  </div>
+  <div class="box tip"><b>معلومة مهمة:</b> عندما نكتب <code>freq["kiwi"]</code> لكلمة غير موجودة، يُنشئ <code>map</code> المفتاح فورًا بقيمة <code>0</code>، ثم تجعلها <code>++</code> تساوي <code>1</code>. لذلك لا نحتاج أن نتحقق مسبقًا هل الكلمة موجودة.</div>
+</section>
+
+<!-- 4: last word -->
+<section class="stage" data-name="آخر كلمة">
+  <h2>لماذا نضيف آخر كلمة بعد الحلقة؟</h2>
+  <p class="lead">داخل الحلقة، تُضاف الكلمة إلى <code>freq</code> فقط عندما نصل إلى <b>مسافة</b>. انظر إلى نهاية الجملة: آخر كلمة لا تأتي بعدها مسافة، فتنتهي الحلقة والكلمة ما زالت في <code>word</code>.</p>
+  <div class="card">
+    <div class="endline" id="endLine"></div>
+    <p class="small" style="margin:10px 0 0">المربعات التركوازية هي المسافات التي تُطلق إضافة الكلمة. الكلمة الأخيرة يتبعها نهاية النص فقط.</p>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3 style="margin-bottom:10px">جرّب بنفسك: شغّل البرنامج بالسطر 19 وبدونه</h3>
+    <div class="seg" role="group" aria-label="اختيار النسخة">
+      <button type="button" id="lwWith" class="on">مع <code>if (!word.empty()) freq[word]++;</code></button>
+      <button type="button" id="lwWithout">بدون هذا السطر</button>
+    </div>
+    <div class="cmp">
+      <div><div class="editor"><div class="etop"><i></i><i></i><i></i><span>نهاية الكود</span></div><div class="code" id="lwCode"></div></div></div>
+      <div><div id="lwMap"></div><div class="box" id="lwNote"></div></div>
+    </div>
+  </div>
+  <div class="box ex"><strong>الخلاصة:</strong> السطر <code>if (!word.empty()) freq[word]++;</code> بعد الحلقة "يلتقط" آخر كلمة. والشرط <code>!word.empty()</code> يحمي من حالة انتهاء الجملة بمسافة، فحينها تكون <code>word</code> فارغة ولا نريد عدّ كلمة فارغة.</div>
+</section>
+
+<!-- 5: print -->
+<section class="stage" data-name="الطباعة">
+  <h2>طباعة النتيجة</h2>
+  <p class="lead">الحلقة الأخيرة تمر على كل زوج في <code>freq</code>. كل زوج اسمه <code>p</code>، وفيه جزءان: <code>p.first</code> (الكلمة) و<code>p.second</code> (العدد). اضغط على أي جزء من سطر الطباعة لتعرف وظيفته.</p>
+  <div class="tokens" id="tokens"></div>
+  <div class="box ex" id="tokExplain" aria-live="polite">اضغط على أحد أجزاء السطر بالأعلى.</div>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card">
+      <h3 style="margin-bottom:6px">الأزواج داخل <code>freq</code></h3>
+      <div class="pairs" id="pairs"></div>
+      <div class="pvals">
+        <div class="var"><div class="vn"><span>الكلمة</span><code>p.first</code></div><div class="vv" id="pf"><span class="q">—</span></div></div>
+        <div class="var"><div class="vn"><span>العدد</span><code>p.second</code></div><div class="vv" id="ps"><span class="q">—</span></div></div>
+        <div class="var"><div class="vn"><span>سطر جديد</span><code>endl</code></div><div class="vv" id="pe"><span class="q">—</span></div></div>
+      </div>
+      <div class="ctrl">
+        <button class="btn pri" type="button" id="pNext">اطبع الزوج التالي<svg class="ic"><use href="#i-next"/></svg></button>
+        <button class="btn" type="button" id="pReset"><svg class="ic"><use href="#i-reset"/></svg>إعادة</button>
+      </div>
+    </div>
+    <div>
+      <h3>شاشة الإخراج (Console)</h3>
+      <div class="console" id="console"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6: quiz -->
+<section class="stage" data-name="اختبار">
+  <h2>اختبر فهمك</h2>
+  <p class="lead">خمسة أسئلة قصيرة. اختر إجابة لترى التصحيح والتفسير فورًا.</p>
+  <div class="card score" style="margin-bottom:16px"><span class="big" id="qScore">0 / 5</span><span id="qMsg" class="small">أجب عن الأسئلة لتظهر نتيجتك.</span><button class="btn" type="button" id="qReset" style="margin-inline-start:auto"><svg class="ic"><use href="#i-reset"/></svg>أعد الاختبار</button></div>
+  <div class="qs" id="quiz"></div>
+</section>
+
+<!-- 7: challenge -->
+<section class="stage" data-name="تحدٍّ برمجي">
+  <h2>التحدي: حلّل جملتك الخاصة</h2>
+  <p class="lead">اكتب أي جملة، وسيحللها البرنامج بنفس منطق كود C++ تمامًا: يقرأ حرفًا حرفًا، ويفصل الكلمات عند المسافة فقط.</p>
+  <div class="grid2">
+    <div class="card">
+      <label for="userText"><b>جملتك</b> <span class="small">(مثال جاهز، غيّره كما تحب)</span></label>
+      <textarea id="userText" spellcheck="false">the cat and the dog and the bird</textarea>
+      <div class="presets" id="presets"></div>
+      <div class="row">
+        <button class="btn pri" type="button" id="analyze"><svg class="ic"><use href="#i-target"/></svg>حلل الجملة</button>
+        <button class="btn" type="button" id="toSim"><svg class="ic"><use href="#i-play"/></svg>شاهدها في محاكاة الحروف</button>
+      </div>
+      <div class="err" id="chErr"></div>
+      <div class="box tip small" style="margin-top:14px">يفرّق البرنامج بين الحروف الكبيرة والصغيرة (<code>Apple</code> ≠ <code>apple</code>)، وتبقى علامات الترقيم جزءًا من الكلمة (<code>apple,</code> ≠ <code>apple</code>)، لأن الكود يفصل عند المسافة فقط. الأسطر الجديدة تُحوَّل إلى مسافات.</div>
+    </div>
+    <div class="card" id="chOut" aria-live="polite"></div>
+  </div>
+  <div class="finish">
+    <h3>أحسنت! أنهيت الدرس</h3>
+    <p class="small" style="margin:6px 0 14px">صرت تعرف كيف تجتمع الحروف في <code>word</code>، وكيف يعدّ <code>map</code> الكلمات، وكيف نطبع <code>p.first</code> و<code>p.second</code>.</p>
+    <button class="btn vio" type="button" id="restart2"><svg class="ic"><use href="#i-reset"/></svg>إعادة الدرس من البداية</button>
+  </div>
+</section>
+
+<div class="nav">
+  <button class="btn" type="button" id="prevStage"><svg class="ic"><use href="#i-prev"/></svg>المرحلة السابقة</button>
+  <button class="btn pri" type="button" id="nextStage">المرحلة التالية<svg class="ic"><use href="#i-next"/></svg></button>
+</div>
+</main>
+<footer class="wrap">إعداد المدربة: <b>نوره الغامدي</b> · إدارة تعليم جازان</footer>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const ORIGINAL = "apple banana apple orange banana apple";
+
+/* ---------- source code & highlighting ---------- */
+const CODE = [
+  '#include <iostream>','#include <map>','#include <string>','using namespace std;','',
+  'int main() {',
+  '    string text = "apple banana apple orange banana apple";',
+  '    map<string, int> freq;','',
+  '    string word;',
+  '    for (auto c : text) {',
+  "        if (c == ' ') {",
+  '            if (!word.empty()) freq[word]++;',
+  '            word.clear();',
+  '        } else {',
+  '            word += c;',
+  '        }',
+  '    }',
+  '    if (!word.empty()) freq[word]++;','',
+  '    for (auto p : freq)',
+  '        cout << p.first << ": " << p.second << endl;',
+  '}'
+];
+const KW = new Set(['using','namespace','int','auto','for','if','else','return']);
+const TY = new Set(['string','map','std']);
+const FN = new Set(['cout','endl','empty','clear','first','second','main']);
+function hl(line){
+  if (line.startsWith('#include')) return '<span class="p">#include</span> <span class="s">' + esc(line.slice(9)) + '</span>';
+  const re = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+)|(\s+)|([^\sA-Za-z_\d"'])/g;
+  let out = '', m;
+  while ((m = re.exec(line))) {
+    if (m[1]) out += '<span class="s">' + esc(m[1]) + '</span>';
+    else if (m[2]) { const w = m[2]; out += KW.has(w) ? '<span class="k">'+w+'</span>' : TY.has(w) ? '<span class="t">'+w+'</span>' : FN.has(w) ? '<span class="f">'+w+'</span>' : esc(w); }
+    else if (m[3]) out += '<span class="n">' + m[3] + '</span>';
+    else if (m[4]) out += m[4];
+    else out += '<span class="o">' + esc(m[5]) + '</span>';
+  }
+  return out;
+}
+function renderCode(el, lines, opts = {}){
+  const start = opts.start || 1;
+  el.innerHTML = lines.map((l, i) => {
+    const n = i + start, click = opts.click && l.trim() && INFO[n];
+    return `<div class="ln${click ? ' click' : ''}" data-n="${n}"${click ? ' tabindex="0" role="listitem"' : ''}><span class="no">${n}</span><pre>${hl(l) || ' '}</pre></div>`;
+  }).join('');
+}
+function markLines(el, nums){
+  el.querySelectorAll('.ln').forEach(d => d.classList.toggle('hl', nums.includes(+d.dataset.n)));
+  const first = el.querySelector('.ln.hl');
+  if (first && el.closest('.stage.on')) { const c = el; const top = first.offsetTop - c.clientHeight / 2; c.scrollTop = Math.max(0, top); }
+}
+
+/* ---------- line explanations ---------- */
+const T = (c, d) => `<div class="term"><code>${esc(c)}</code> ${d}</div>`;
+const INFO = {
+  1:{t:'استدعاء مكتبة الإدخال والإخراج', d:'السطر يطلب من المترجم إحضار مكتبة <code>iostream</code>، وهي التي تحتوي أدوات الطباعة على الشاشة مثل <code>cout</code>.', ex:'بدون هذا السطر، سيظهر خطأ عند كتابة <code>cout</code> لأن البرنامج لا يعرفها.', terms:[T('#include','أمر يضيف مكتبة جاهزة'),T('iostream','مكتبة الإدخال والإخراج')]},
+  2:{t:'استدعاء مكتبة map', d:'نحتاج هذه المكتبة لنستخدم <code>map</code>، وهو هيكل بيانات يخزن أزواجًا: مفتاح وقيمة.', ex:'تشبه قاموسًا: الكلمة ← معناها. عندنا: الكلمة ← عدد تكرارها.', terms:[T('map','قاموس يربط مفتاحًا بقيمة')]},
+  3:{t:'استدعاء مكتبة string', d:'تتيح لنا استخدام النوع <code>string</code> لتخزين النصوص بسهولة: إضافة حروف، مسحها، معرفة إن كانت فارغة.', ex:'<code>string name = "Sara";</code> يخزن النص Sara.', terms:[T('string','نوع لتخزين النصوص')]},
+  4:{t:'استخدام مساحة الأسماء std', d:'كل أدوات C++ القياسية تعيش داخل مساحة اسمها <code>std</code>. هذا السطر يسمح لنا بكتابة الأسماء مختصرة.', ex:'بدونه نكتب <code>std::cout</code> و<code>std::string</code>. معه نكتب <code>cout</code> و<code>string</code> فقط.', terms:[T('namespace','مجموعة أسماء'),T('std','المكتبة القياسية')]},
+  6:{t:'بداية البرنامج', d:'الدالة <code>main</code> هي نقطة البداية؛ الكمبيوتر يبدأ التنفيذ من أول سطر بداخلها. القوس <code>{</code> يفتح جسمها.', ex:'كل ما بين <code>{</code> و<code>}</code> هو جسم البرنامج الذي سيُنفّذ بالترتيب.', terms:[T('int','عدد صحيح، وهو نوع ما تعيده main'),T('main()','الدالة الرئيسية')]},
+  7:{t:'تخزين الجملة في متغير نصي', d:'ننشئ متغيرًا اسمه <code>text</code> من نوع <code>string</code>، ونضع فيه الجملة التي نريد عدّ كلماتها.', ex:'الجملة فيها 38 حرفًا (مع المسافات). <code>text[0]</code> هو الحرف <code>\'a\'</code>.', terms:[T('string','نوع النص'),T('=','إسناد: ضع القيمة في المتغير'),T('"..."','علامتا تنصيص تحيطان بالنص')]},
+  8:{t:'إنشاء القاموس freq', d:'ننشئ <code>map</code> اسمه <code>freq</code> (اختصار frequency أي التكرار). مفاتيحه من نوع <code>string</code> (الكلمات) وقيمه من نوع <code>int</code> (الأعداد). يبدأ فارغًا.', ex:'في النهاية سيصبح: <code>freq["apple"] = 3</code> و<code>freq["banana"] = 2</code> و<code>freq["orange"] = 1</code>.', terms:[T('map<string, int>','قاموس: مفتاح نصي ← قيمة عددية'),T('Key','المفتاح'),T('Value','القيمة')]},
+  10:{t:'صندوق لتجميع الكلمة الحالية', d:'المتغير <code>word</code> يبدأ نصًا فارغًا <code>""</code>. سنضيف فيه الحروف واحدًا تلو الآخر حتى تكتمل الكلمة.', ex:'بعد قراءة a ثم p ثم p تصبح <code>word = "app"</code>.', terms:[T('word','متغير مؤقت للكلمة'),T('""','نص فارغ')]},
+  11:{t:'حلقة تمر على كل حرف', d:'الحلقة <code>for</code> تكرر ما بداخلها مرة لكل حرف في <code>text</code>. في كل دورة يحمل المتغير <code>c</code> الحرف الحالي.', ex:'الدورة 1: <code>c = \'a\'</code>، الدورة 2: <code>c = \'p\'</code>... وهكذا 38 دورة، والمسافة تُعد حرفًا أيضًا.', terms:[T('for','حلقة تكرار'),T('auto','يجعل المترجم يستنتج النوع (هنا char)'),T('c','الحرف الحالي'),T(':','"من داخل": لكل حرف من text')]},
+  12:{t:'هل الحرف مسافة؟', d:'نتخذ قرارًا: إذا كان الحرف الحالي مسافة فهذا يعني أن الكلمة انتهت. علامتا الاقتباس المفردتان <code>\' \'</code> تحيطان بحرف واحد هو المسافة.', ex:'إذا كان <code>c = \' \'</code> فالشرط صحيح (true). إذا كان <code>c = \'b\'</code> فالشرط خاطئ (false).', terms:[T('if','إذا'),T('==','مقارنة: هل يساوي؟ (ليست = )'),T("' '",'حرف المسافة')]},
+  13:{t:'عدّ الكلمة المكتملة', d:'إذا لم تكن <code>word</code> فارغة، نزيد عدّاد هذه الكلمة في القاموس بمقدار 1. الشرط يمنع عدّ "كلمة فارغة" إذا جاءت مسافتان متتاليتان.', ex:'إذا كانت <code>word = "apple"</code> و<code>freq["apple"] = 1</code>، تصبح بعد هذا السطر <code>2</code>.', terms:[T('!','نفي: "ليس"'),T('empty()','تعيد true إذا كان النص فارغًا'),T('freq[word]','قيمة الكلمة في القاموس'),T('++','زيادة بمقدار 1')]},
+  14:{t:'مسح الكلمة', d:'بعد عدّ الكلمة نفرّغ <code>word</code> لنبدأ تجميع الكلمة التالية من الصفر.', ex:'قبل: <code>word = "apple"</code> ← بعد: <code>word = ""</code>', terms:[T('clear()','تمسح كل محتوى النص')]},
+  15:{t:'وإلا: الحرف ليس مسافة', d:'نغلق جزء <code>if</code> ونبدأ جزء <code>else</code>، الذي يُنفّذ فقط عندما يكون الشرط خاطئًا، أي الحرف حرف عادي.', ex:'<code>c = \'n\'</code> ليس مسافة، إذن نذهب إلى else.', terms:[T('else','وإلا')]},
+  16:{t:'إضافة الحرف إلى الكلمة', d:'<code>+=</code> تلصق الحرف <code>c</code> في نهاية <code>word</code>. هكذا تنمو الكلمة حرفًا بعد حرف.', ex:'<code>word = "app"</code> و<code>c = \'l\'</code> ← تصبح <code>word = "appl"</code>', terms:[T('+=','أضف إلى النهاية'),T('word += c','مثل word = word + c')]},
+  17:{t:'نهاية else', d:'القوس يغلق جزء <code>else</code>.', ex:'كل قوس <code>{</code> يجب أن يقابله قوس <code>}</code>.', terms:[T('}','نهاية كتلة')]},
+  18:{t:'نهاية الحلقة', d:'هنا تنتهي الدورة، ويعود البرنامج إلى السطر 11 ليأخذ الحرف التالي. عندما تنتهي الحروف يتابع البرنامج إلى السطر 19.', ex:'بعد آخر حرف <code>\'e\'</code> تخرج الحلقة وفي <code>word</code> الكلمة "apple".', terms:[T('}','نهاية جسم الحلقة')]},
+  19:{t:'لا تنسَ آخر كلمة!', d:'آخر كلمة في الجملة لا تأتي بعدها مسافة، لذلك لم تُعدّ داخل الحلقة. هذا السطر يضيفها يدويًا بعد انتهاء الحلقة.', ex:'بدون هذا السطر ستكون النتيجة <code>apple: 2</code> بدلًا من <code>apple: 3</code>.', terms:[T('!word.empty()','هل بقي شيء في word؟')]},
+  21:{t:'المرور على كل زوج في القاموس', d:'حلقة تمر على عناصر <code>freq</code> بالترتيب الأبجدي للمفاتيح. كل عنصر زوج (pair) اسمه <code>p</code>.', ex:'الدورة 1: <code>p = ("apple", 3)</code>، الدورة 2: <code>p = ("banana", 2)</code>، الدورة 3: <code>p = ("orange", 1)</code>.', terms:[T('pair','زوج من قيمتين'),T('p','الزوج الحالي')]},
+  22:{t:'طباعة الكلمة وعددها', d:'<code>cout</code> يطبع على الشاشة، و<code>&lt;&lt;</code> يرسل له القطع واحدة تلو الأخرى: الكلمة، ثم ": "، ثم العدد، ثم سطر جديد.', ex:'عندما <code>p = ("apple", 3)</code> يُطبع: <code>apple: 3</code>', terms:[T('cout','الطباعة على الشاشة'),T('p.first','المفتاح: الكلمة'),T('p.second','القيمة: العدد'),T('endl','انتقل إلى سطر جديد')]},
+  23:{t:'نهاية البرنامج', d:'القوس يغلق الدالة <code>main</code>. عند الوصول إليه ينتهي البرنامج بنجاح.', ex:'في <code>main</code> فقط، إذا لم نكتب <code>return 0;</code> يضيفها المترجم تلقائيًا.', terms:[T('}','نهاية main')]}
+};
+
+/* ---------- engine: exact mirror of the C++ loop ---------- */
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+function run(text, includeFinal = true){
+  const steps = []; const freq = new Map(); let word = '';
+  const snap = () => [...freq.entries()].sort((a, b) => cmp(a[0], b[0]));
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === ' ') {
+      const before = word; let key = null, isNew = false, count = 0;
+      if (word.length) { isNew = !freq.has(word); count = (freq.get(word) || 0) + 1; freq.set(word, count); key = word; }
+      word = '';
+      steps.push({ i, c, kind: key !== null ? 'add' : 'skip', before, word, key, isNew, count, freq: snap(), lines: key !== null ? [11, 12, 13, 14] : [11, 12, 14] });
+    } else {
+      const before = word; word += c;
+      steps.push({ i, c, kind: 'append', before, word, freq: snap(), lines: [11, 15, 16] });
+    }
+  }
+  if (includeFinal) {
+    const before = word;
+    if (word.length) { const isNew = !freq.has(word), count = (freq.get(word) || 0) + 1; freq.set(word, count);
+      steps.push({ i: text.length, kind: 'final', before, word, key: word, isNew, count, freq: snap(), lines: [19] });
+    } else steps.push({ i: text.length, kind: 'final-skip', before, word, freq: snap(), lines: [19] });
+  }
+  return { steps, freq: snap() };
+}
+
+/* ---------- shared map table ---------- */
+function mapTable(entries, hiKey, isNew, emptyMsg){
+  if (!entries.length) return `<div class="empty">${emptyMsg || 'القاموس فارغ الآن: لم تكتمل أي كلمة بعد.'}</div>`;
+  const max = Math.max(...entries.map(e => e[1]));
+  return `<table class="mapt"><thead><tr><th>الكلمة (Key)</th><th style="text-align:center">العدد (Value)</th><th class="barc"></th></tr></thead><tbody>` +
+    entries.map(([k, v]) => `<tr class="${k === hiKey ? (isNew ? 'new' : 'up') : ''}"><td class="key">"${esc(k)}"</td><td class="val"><span>${v}</span></td><td class="barc"><i style="width:${Math.round(v / max * 100)}%"></i></td></tr>`).join('') + '</tbody></table>';
+}
+
+/* ---------- stages / progress ---------- */
+const stages = $$('.stage');
+let cur = 0; const seen = new Set([0]);
+function renderSteps(){
+  $('#steps').innerHTML = stages.map((s, i) => `<button type="button" class="step${i === cur ? ' on' : ''}${seen.has(i) && i !== cur ? ' seen' : ''}" data-go="${i}" aria-current="${i === cur ? 'step' : 'false'}"><b>${seen.has(i) && i !== cur ? '✓' : i + 1}</b>${s.dataset.name}</button>`).join('');
+  $('#barFill').style.width = (cur / (stages.length - 1) * 100) + '%';
+  const on = $('#steps .step.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  $('#prevStage').disabled = cur === 0;
+  $('#nextStage').hidden = cur === stages.length - 1;
+}
+function go(i){
+  i = Math.max(0, Math.min(stages.length - 1, i));
+  stopAll(); cur = i; seen.add(i);
+  stages.forEach((s, k) => s.classList.toggle('on', k === i));
+  renderSteps();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (i === 2) markLines($('#codeSim'), sim.idx >= 0 ? sim.run.steps[sim.idx].lines : []);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go); });
+$('#prevStage').onclick = () => go(cur - 1);
+$('#nextStage').onclick = () => go(cur + 1);
+
+/* ---------- stage 0 ---------- */
+const base = run(ORIGINAL);
+$('#heroSent').innerHTML = ORIGINAL.split(' ').map(w => `<span>${w}</span>`).join('');
+$('#heroMap').innerHTML = base.freq.map(([k, v], i) => `<div><em>${k}</em><i style="width:${v * 22}%;animation-delay:${i * .25}s"></i><b>${v}</b></div>`).join('');
+const GOALS = [
+  ['string','نخزّن فيه النصوص مثل الجملة والكلمة.'],['map','قاموس يخزّن كل كلمة وعدد تكرارها.'],
+  ['for','حلقة تمر على الحروف واحدًا تلو الآخر.'],['if / else','نتخذ قرارًا: هل الحرف مسافة أم لا؟'],
+  ['word += c','نلصق الحرف في نهاية الكلمة.'],['word.clear()','نمسح الكلمة بعد اكتمالها.'],
+  ['freq[word]++','نزيد عدد مرات ظهور الكلمة.'],['p.first / p.second','نصل إلى الكلمة وعددها عند الطباعة.']
+];
+$('#goals').innerHTML = GOALS.map(([c, d]) => `<div class="goal"><svg class="ic" style="color:var(--teal);margin-top:4px"><use href="#i-check"/></svg><div><code>${esc(c)}</code><p>${d}</p></div></div>`).join('');
+
+/* ---------- stage 1: code explorer ---------- */
+renderCode($('#codeMain'), CODE, { click: true });
+let selLine = 0;
+function explain(n){
+  const info = INFO[n]; if (!info) return; selLine = n;
+  markLines($('#codeMain'), [n]);
+  $('#explain').innerHTML = `<span class="tag">السطر ${n}</span><h3 style="margin-top:8px"><svg class="ic" style="color:var(--teal)"><use href="#i-bulb"/></svg>${info.t}</h3>
+    <code class="codeline">${hl(CODE[n - 1].trim())}</code>
+    <p style="margin:0">${info.d}</p>
+    <div class="box ex"><strong>مثال:</strong> ${info.ex}</div>
+    <h3 style="font-size:15px;margin-top:16px">المصطلحات المهمة</h3><div class="terms">${info.terms.join('')}</div>`;
+}
+const clickable = Object.keys(INFO).map(Number);
+$('#codeMain').addEventListener('click', e => { const l = e.target.closest('.ln.click'); if (l) explain(+l.dataset.n); });
+$('#codeMain').addEventListener('keydown', e => {
+  const l = e.target.closest('.ln.click'); if (!l) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); explain(+l.dataset.n); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); const k = clickable.indexOf(+l.dataset.n) + (e.key === 'ArrowDown' ? 1 : -1);
+    const n = clickable[Math.max(0, Math.min(clickable.length - 1, k))]; explain(n); $(`#codeMain .ln[data-n="${n}"]`).focus();
+  }
+});
+function initExplain(){ $('#explain').innerHTML = `<h3><svg class="ic" style="color:var(--teal)"><use href="#i-hand"/></svg>اختر سطرًا من الكود</h3><p class="lead" style="margin-bottom:0">ابدأ بالسطر 7 حيث نخزن الجملة، ثم انزل خطوة خطوة حتى السطر 22. كل سطر له شرح ومثال.</p>`; selLine = 0; markLines($('#codeMain'), []); }
+initExplain();
+
+/* ---------- stage 2: char simulation ---------- */
+renderCode($('#codeSim'), CODE);
+const sim = { text: ORIGINAL, run: base, idx: -1, timer: null };
+function simLoad(text){ sim.text = text; sim.run = run(text); sim.idx = -1; simStop(); simRender(); $('#customNote').classList.toggle('on', text !== ORIGINAL); }
+function showStr(s, popLast){
+  if (!s.length) return '<span class="q">""</span>';
+  const chars = [...s].map((ch, k) => `<span${popLast && k === s.length - 1 ? ' class="pop"' : ''}>${esc(ch)}</span>`).join('');
+  return `<span class="q">"</span>${chars}<span class="q">"</span>`;
+}
+const chLabel = c => c === ' ' ? "' '" : `'${esc(c)}'`;
+function simRender(){
+  const st = sim.idx >= 0 ? sim.run.steps[sim.idx] : null, T2 = sim.text, N = sim.run.steps.length;
+  // strip
+  let wStart = -1;
+  if (st && st.kind === 'append') wStart = st.i - st.word.length + 1;
+  let html = '';
+  for (let j = 0; j < T2.length; j++) {
+    let cls = 'ch' + (T2[j] === ' ' ? ' sp' : '');
+    if (st) { if (j === st.i) cls += ' cur'; else if (wStart >= 0 && j >= wStart && j < st.i) cls += ' w'; else if (j < st.i) cls += ' done'; }
+    html += `<span class="${cls}" title="الحرف رقم ${j}">${T2[j] === ' ' ? '␣' : esc(T2[j])}</span>`;
+  }
+  html += `<span class="ch end${st && st.i === T2.length ? ' cur' : ''}">نهاية النص</span>`;
+  $('#strip').innerHTML = html;
+  // vars
+  const cv = $('#cVal'), wv = $('#wVal'), msg = $('#simMsg');
+  msg.className = 'msg';
+  if (!st) {
+    cv.innerHTML = '<span class="q">—</span>'; wv.innerHTML = '<span class="q">""</span>';
+    msg.innerHTML = `<b>جاهز للبدء.</b> المتغير <code>word</code> فارغ والقاموس <code>freq</code> فارغ. اضغط <b>"الحرف التالي"</b> لتبدأ الحلقة بأول حرف.`;
+  } else if (st.kind === 'append') {
+    cv.innerHTML = `<span>${chLabel(st.c)}</span>`; wv.innerHTML = showStr(st.word, true);
+    msg.innerHTML = `الحرف <code>${chLabel(st.c)}</code> <b>ليس مسافة</b>، إذن الشرط <code>c == ' '</code> خاطئ وننتقل إلى <code>else</code>.
+      <ol><li>ننفّذ <code>word += c</code></li><li>النتيجة: <code>"${esc(st.before)}" + ${chLabel(st.c)} → "${esc(st.word)}"</code></li></ol>`;
+  } else if (st.kind === 'add') {
+    cv.innerHTML = `<span>' '</span>`; wv.innerHTML = '<span class="q">""</span>';
+    msg.classList.add('done');
+    msg.innerHTML = `<span class="badge">اكتملت الكلمة!</span> وجدنا مسافة، والكلمة المجمّعة هي <span class="fly">"${esc(st.key)}"</span>
+      <ol><li><code>!word.empty()</code> صحيح، لأن word تحتوي "${esc(st.key)}".</li>
+      <li><code>freq["${esc(st.key)}"]++</code> ← ${st.isNew ? `كلمة <b>جديدة</b>: تُضاف بقيمة 0 ثم تصبح <b>1</b>.` : `الكلمة <b>موجودة</b>: العدد يزيد من ${st.count - 1} إلى <b>${st.count}</b>.`}</li>
+      <li><code>word.clear()</code> ← تصبح <code>word = ""</code> استعدادًا للكلمة التالية.</li></ol>`;
+    $('#varW').classList.remove('flash'); void $('#varW').offsetWidth; $('#varW').classList.add('flash');
+  } else if (st.kind === 'skip') {
+    cv.innerHTML = `<span>' '</span>`; wv.innerHTML = '<span class="q">""</span>';
+    msg.innerHTML = `مسافة، لكن <code>word</code> <b>فارغة</b> (مسافتان متتاليتان أو مسافة في البداية). الشرط <code>!word.empty()</code> خاطئ فلا نعدّ شيئًا، ثم <code>word.clear()</code>.`;
+  } else if (st.kind === 'final') {
+    cv.innerHTML = '<span class="q">—</span>'; wv.innerHTML = '<span class="q">""</span>';
+    msg.classList.add('fin');
+    msg.innerHTML = `<span class="badge v">انتهت الحلقة</span> لم تبقَ حروف، لكن <code>word</code> ما زالت تحتوي <span class="fly">"${esc(st.key)}"</span> لأنه لا توجد مسافة بعدها.
+      <ol><li>السطر 19: <code>if (!word.empty()) freq[word]++;</code></li>
+      <li><code>freq["${esc(st.key)}"]++</code> ← ${st.isNew ? 'كلمة جديدة تصبح <b>1</b>' : `من ${st.count - 1} إلى <b>${st.count}</b>`}.</li>
+      <li>انتهى العدّ، والنتيجة النهائية في الجدول.</li></ol>`;
+    wv.innerHTML = showStr(st.word);
+  } else {
+    cv.innerHTML = '<span class="q">—</span>'; wv.innerHTML = '<span class="q">""</span>'; msg.classList.add('fin');
+    msg.innerHTML = `<span class="badge v">انتهت الحلقة</span> النص ينتهي بمسافة، لذلك <code>word</code> فارغة ولا يضيف السطر 19 شيئًا.`;
+  }
+  // map + code + counter
+  $('#simMap').innerHTML = mapTable(st ? st.freq : [], st && (st.kind === 'add' || st.kind === 'final') ? st.key : null, st && st.isNew);
+  markLines($('#codeSim'), st ? st.lines : []);
+  $('#simCount').textContent = st ? `الخطوة ${sim.idx + 1} من ${N}` + (st.i < T2.length ? ` · الحرف رقم ${st.i} في النص` : ' · بعد الحلقة') : `${N} خطوة: ${T2.length} دورة للحلقة + السطر 19`;
+  $('#simPrev').disabled = sim.idx < 0;
+  $('#simNext').disabled = sim.idx >= N - 1;
+  if (sim.idx >= N - 1) simStop();
+}
+function simStep(d){ sim.idx = Math.max(-1, Math.min(sim.run.steps.length - 1, sim.idx + d)); simRender(); }
+const delay = id => 1600 - +$(id).value;
+function simStop(){ clearTimeout(sim.timer); sim.timer = null; setAutoBtn('#simAuto', false); }
+function simTick(){ if (sim.idx >= sim.run.steps.length - 1) return simStop(); simStep(1); sim.timer = setTimeout(simTick, delay('#simSpeed')); }
+function setAutoBtn(id, on){ const b = $(id); b.innerHTML = `<svg class="ic"><use href="#i-${on ? 'pause' : 'play'}"/></svg><span>${on ? 'إيقاف مؤقت' : 'تشغيل تلقائي'}</span>`; }
+$('#simNext').onclick = () => { simStop(); simStep(1); };
+$('#simPrev').onclick = () => { simStop(); simStep(-1); };
+$('#simReset').onclick = () => { simStop(); sim.idx = -1; simRender(); };
+$('#simAuto').onclick = () => { if (sim.timer) return simStop(); if (sim.idx >= sim.run.steps.length - 1) sim.idx = -1; setAutoBtn('#simAuto', true); simTick(); };
+$('#backOriginal').onclick = () => simLoad(ORIGINAL);
+simRender();
+
+/* ---------- stage 3: map simulation ---------- */
+const mEvents = base.steps.filter(s => s.kind === 'add' || s.kind === 'final');
+const m = { idx: -1, timer: null };
+function mRender(){
+  const ev = m.idx >= 0 ? mEvents[m.idx] : null;
+  $('#mWords').innerHTML = mEvents.map((e, k) => `<span class="wd${k === m.idx ? ' cur' : k < m.idx ? ' done' : ''}">${esc(e.key)}</span>`).join('');
+  if (!ev) $('#mOps').innerHTML = `<div class="empty">اضغط "الكلمة التالية" لنرسل أول كلمة مكتملة إلى <code>freq[word]++</code>.</div>`;
+  else {
+    const where = ev.kind === 'final' ? 'بعد انتهاء الحلقة (السطر 19)' : 'عند الوصول إلى مسافة (السطر 13)';
+    $('#mOps').innerHTML = `<div class="small" style="margin-bottom:4px">الكلمة رقم ${m.idx + 1}، اكتملت ${where}</div><div class="ops">
+      <div class="op"><b>1</b><div>البحث عن المفتاح <code>"${esc(ev.key)}"</code> في <code>freq</code>… ${ev.isNew ? '<b>غير موجود</b>.' : `<b>موجود</b>، وقيمته ${ev.count - 1}.`}</div></div>
+      <div class="op"><b>2</b><div>${ev.isNew ? `يُنشئ <code>map</code> المفتاح <code>"${esc(ev.key)}"</code> بقيمة <code>0</code> ويضيف صفًا جديدًا للجدول.` : 'لا حاجة لإنشاء شيء، نستخدم الصف الموجود.'}</div></div>
+      <div class="op"><b>3</b><div>تنفيذ <code>++</code>: القيمة تصبح <b>${ev.count}</b>.</div></div></div>`;
+  }
+  $('#mMap').innerHTML = mapTable(ev ? ev.freq : [], ev ? ev.key : null, ev && ev.isNew);
+  const done = m.idx === mEvents.length - 1;
+  $('#mResult').classList.toggle('on', done);
+  $('#mResult').innerHTML = 'النتيجة النهائية: ' + base.freq.map(([k, v]) => `<code>${esc(k)}</code> ← ${v}`).join(' · ');
+  $('#mNext').disabled = done;
+  if (done) mStop();
+}
+function mStop(){ clearTimeout(m.timer); m.timer = null; setAutoBtn('#mAuto', false); }
+function mTick(){ if (m.idx >= mEvents.length - 1) return mStop(); m.idx++; mRender(); m.timer = setTimeout(mTick, delay('#mSpeed') + 400); }
+$('#mNext').onclick = () => { mStop(); m.idx = Math.min(mEvents.length - 1, m.idx + 1); mRender(); };
+$('#mReset').onclick = () => { mStop(); m.idx = -1; mRender(); };
+$('#mAuto').onclick = () => { if (m.timer) return mStop(); if (m.idx >= mEvents.length - 1) m.idx = -1; setAutoBtn('#mAuto', true); mTick(); };
+mRender();
+
+/* ---------- stage 4: last word ---------- */
+const parts = ORIGINAL.split(' ');
+$('#endLine').innerHTML = parts.map((w, k) => `<span class="wd2${k === parts.length - 1 ? ' last' : ''}">${w}</span>` + (k < parts.length - 1 ? '<span class="spc">␣ مسافة</span>' : '<span class="nos">لا توجد مسافة! نهاية النص</span>')).join('');
+function lwRender(withLine){
+  $('#lwWith').classList.toggle('on', withLine); $('#lwWithout').classList.toggle('on', !withLine);
+  const tail = ['    for (auto c : text) {', '        ...', '    }'];
+  if (withLine) tail.push('    if (!word.empty()) freq[word]++;');
+  renderCode($('#lwCode'), tail, { start: 11 });
+  if (withLine) markLines($('#lwCode'), [14]); else markLines($('#lwCode'), []);
+  $('#lwCode').querySelectorAll('.ln').forEach((d, k) => { d.querySelector('.no').textContent = [11, '', 18, 19][k]; });
+  const r = run(ORIGINAL, withLine);
+  $('#lwMap').innerHTML = mapTable(r.freq, withLine ? null : 'apple', false);
+  if (!withLine) $('#lwMap').querySelectorAll('tr').forEach(tr => { if (tr.textContent.includes('"apple"')) tr.classList.add('warnrow'); });
+  const box = $('#lwNote');
+  box.className = 'box ' + (withLine ? 'ex' : 'tip');
+  box.innerHTML = withLine ? '<strong>صحيح:</strong> <code>apple</code> = 3 لأن آخر "apple" أُضيفت بعد الحلقة.' : '<b>خطأ في العد:</b> <code>apple</code> = 2 فقط! آخر "apple" بقيت في <code>word</code> ولم تُعدّ، لأنه لم تأتِ بعدها مسافة.';
+}
+$('#lwWith').onclick = () => lwRender(true);
+$('#lwWithout').onclick = () => lwRender(false);
+lwRender(true);
+
+/* ---------- stage 5: printing ---------- */
+const TOKS = [
+  ['cout', 'اختصار "character output": يرسل النص إلى شاشة الإخراج.'],
+  ['<<', 'عامل الإرسال: يدفع القطعة التي بعده إلى cout. نكرره لنرسل عدة قطع في سطر واحد.'],
+  ['p.first', 'الجزء الأول من الزوج: <b>المفتاح</b>، أي الكلمة مثل "apple".'],
+  ['": "', 'نص ثابت: نقطتان ثم مسافة، ليفصل بين الكلمة والعدد.'],
+  ['p.second', 'الجزء الثاني من الزوج: <b>القيمة</b>، أي عدد التكرار مثل 3.'],
+  ['endl', 'اختصار "end line": ينهي السطر وينقل المؤشر إلى سطر جديد، لتُطبع كل كلمة في سطر مستقل.'],
+  [';', 'الفاصلة المنقوطة تنهي الأمر في C++.']
+];
+const tokSeq = [0, 1, 2, 1, 3, 1, 4, 1, 5, 6];
+$('#tokens').innerHTML = tokSeq.map(k => `<button type="button" class="tok" data-t="${k}">${hl(TOKS[k][0])}</button>`).join('');
+$('#tokens').addEventListener('click', e => { const b = e.target.closest('.tok'); if (!b) return;
+  $$('#tokens .tok').forEach(x => x.classList.toggle('on', x.dataset.t === b.dataset.t));
+  const t = TOKS[+b.dataset.t]; $('#tokExplain').innerHTML = `<strong><code>${esc(t[0])}</code>:</strong> ${t[1]}`; });
+const pr = { idx: -1 };
+function pRender(){
+  const E = base.freq;
+  $('#pairs').innerHTML = E.map(([k, v], i) => `<div class="pair${i === pr.idx ? ' on' : i < pr.idx ? ' done' : ''}"><span class="pf">"${esc(k)}"</span><span class="ps">${v}</span></div>`).join('');
+  const p = pr.idx >= 0 ? E[pr.idx] : null;
+  $('#pf').innerHTML = p ? `<span class="pop">"${esc(p[0])}"</span>` : '<span class="q">—</span>';
+  $('#ps').innerHTML = p ? `<span class="pop">${p[1]}</span>` : '<span class="q">—</span>';
+  $('#pe').innerHTML = p ? '<span class="pop">↵</span>' : '<span class="q">—</span>';
+  let out = '';
+  for (let i = 0; i <= pr.idx; i++) out += `<div class="ln2"><span class="pr">${esc(E[i][0])}</span>: <span class="pr">${E[i][1]}</span><span class="nl">↵ endl</span></div>`;
+  $('#console').innerHTML = out + (pr.idx >= E.length - 1 ? '<div class="small" style="color:#7c8db5">انتهت الحلقة، وانتهى البرنامج.</div>' : '<span class="caret"></span>');
+  $('#pNext').disabled = pr.idx >= E.length - 1;
+}
+$('#pNext').onclick = () => { pr.idx++; pRender(); };
+$('#pReset').onclick = () => { pr.idx = -1; pRender(); };
+pRender();
+
+/* ---------- stage 6: quiz ---------- */
+const QUIZ = [
+  { q: 'ما وظيفة <code>map</code> في هذا البرنامج؟', o: ['يطبع الكلمات على الشاشة', 'يخزّن كل كلمة (مفتاح) مع عدد تكرارها (قيمة)', 'يقسم النص إلى حروف', 'يحذف الكلمات المكررة من النص'], a: 1, e: '<code>map&lt;string, int&gt;</code> يربط كل مفتاح نصي بقيمة عددية، ولا يتكرر المفتاح فيه.' },
+  { q: 'ماذا تعني <code>word += c</code>؟', o: ['تقارن word بالحرف c', 'تمسح الكلمة', 'تضيف الحرف c إلى نهاية word', 'تطبع الحرف c'], a: 2, e: 'مثال: إذا كانت <code>word = "ban"</code> و<code>c = \'a\'</code> تصبح <code>word = "bana"</code>.' },
+  { q: 'ما وظيفة <code>word.clear()</code>؟', o: ['تفرّغ word لنبدأ تجميع كلمة جديدة', 'تحذف الكلمة من map', 'تنهي الحلقة', 'تمسح الشاشة'], a: 0, e: 'بعد عدّ الكلمة نحتاج word فارغة، وإلا ستلتصق حروف الكلمة التالية بالسابقة مثل "applebanana".' },
+  { q: 'ماذا تفعل <code>freq[word]++</code>؟', o: ['تضيف حرفًا إلى word', 'تزيد عدد تكرار الكلمة في القاموس بمقدار 1', 'تطبع عدد الكلمات', 'تنشئ قاموسًا جديدًا'], a: 1, e: 'إذا كانت الكلمة جديدة يُنشأ مفتاحها بقيمة 0 ثم تصبح 1، وإن كانت موجودة يزيد عددها بمقدار 1.' },
+  { q: 'لماذا نضيف آخر كلمة بعد انتهاء الحلقة؟', o: ['لأن الحلقة لا تقرأ آخر حرف', 'لتجنب طباعة الكلمة مرتين', 'لأن آخر كلمة لا يتبعها مسافة، فلا تُعدّ داخل الحلقة', 'لأن map يحتاج ذلك دائمًا'], a: 2, e: 'الكلمة تُعدّ داخل الحلقة فقط عند الوصول لمسافة. آخر كلمة تنتهي بنهاية النص، فتبقى في word ونضيفها يدويًا.' }
+];
+const qState = QUIZ.map(() => null);
+function quizRender(){
+  $('#quiz').innerHTML = QUIZ.map((q, i) => {
+    const ans = qState[i];
+    return `<div class="card q"><h3><span class="qn">${i + 1}.</span>${q.q}</h3><div class="opts">` +
+      q.o.map((o, k) => { let cls = 'opt'; if (ans !== null) { if (k === q.a) cls += ' right'; else if (k === ans) cls += ' wrong'; }
+        const mark = ans !== null && k === q.a ? '<svg class="ic" style="color:var(--ok)"><use href="#i-check"/></svg>' : ans === k ? '<svg class="ic" style="color:var(--bad)"><use href="#i-x"/></svg>' : '';
+        return `<button type="button" class="${cls}" data-q="${i}" data-k="${k}"${ans !== null ? ' disabled' : ''}><span class="l">${'أبجد'[k]}</span><span style="flex:1">${o}</span>${mark}</button>`; }).join('') +
+      `</div><div class="fb ${ans === null ? '' : 'on ' + (ans === q.a ? 'ok' : 'no')}"><b>${ans === q.a ? 'إجابة صحيحة!' : 'ليست الإجابة الصحيحة.'}</b><p>${q.e}</p></div></div>`;
+  }).join('');
+  const answered = qState.filter(x => x !== null).length, right = qState.filter((x, i) => x === QUIZ[i].a).length;
+  $('#qScore').textContent = `${right} / ${QUIZ.length}`;
+  $('#qMsg').textContent = answered < QUIZ.length ? `أجبت عن ${answered} من ${QUIZ.length}.` : right === QUIZ.length ? 'ممتاز! فهمت كل الأفكار الأساسية.' : right >= 3 ? 'جيد جدًا! راجع تفسير الأسئلة التي أخطأت فيها.' : 'لا بأس، ارجع إلى المحاكاة ثم أعد المحاولة.';
+}
+$('#quiz').addEventListener('click', e => { const b = e.target.closest('.opt'); if (!b || b.disabled) return; qState[+b.dataset.q] = +b.dataset.k; quizRender(); });
+$('#qReset').onclick = () => { qState.fill(null); quizRender(); };
+quizRender();
+
+/* ---------- stage 7: challenge ---------- */
+const PRESETS = ['the cat and the dog and the bird', 'to be or not to be', 'red blue red green blue red ', 'one  two  one', 'Apple apple APPLE'];
+$('#presets').innerHTML = '<span class="small" style="align-self:center">جرّب: </span>' + PRESETS.map((p, i) => `<button type="button" data-p="${i}">${esc(p.trim() || p)}</button>`).join('');
+$('#presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; $('#userText').value = PRESETS[+b.dataset.p]; analyze(); });
+const clean = () => $('#userText').value.replace(/\r?\n/g, ' ');
+function analyze(){
+  const text = clean(), err = $('#chErr');
+  if (!text.trim()) { err.textContent = 'اكتب جملة أولًا، ثم اضغط "حلل الجملة".'; err.classList.add('on'); $('#chOut').innerHTML = '<div class="empty">ستظهر النتائج هنا.</div>'; return; }
+  err.classList.remove('on');
+  const r = run(text), total = r.freq.reduce((s, e) => s + e[1], 0);
+  const order = r.steps.filter(s => s.kind === 'add' || s.kind === 'final').map(s => s.key);
+  $('#chOut').innerHTML = `<h3>نتيجة التحليل</h3>
+    <div class="stats"><div class="stat"><b>${total}</b><span>عدد الكلمات</span></div><div class="stat"><b>${r.freq.length}</b><span>كلمات مختلفة</span></div></div>
+    <div class="small" style="margin-bottom:6px">الكلمات بالترتيب الذي اكتملت به:</div><div class="chips">${order.map(w => `<span class="chip">${esc(w)}</span>`).join('')}</div>
+    <div class="small" style="margin:14px 0 4px">الكلمات المختلفة (مفاتيح <code>map</code> مرتبة أبجديًا):</div><div class="chips">${r.freq.map(e => `<span class="chip">${esc(e[0])}</span>`).join('')}</div>
+    <h3 style="margin-top:16px;font-size:16px">جدول التكرار</h3>${mapTable(r.freq)}
+    <h3 style="margin-top:12px;font-size:16px">ماذا سيطبع برنامج C++؟</h3><div class="console" style="min-height:0">${r.freq.map(([k, v]) => `<div>${esc(k)}: ${v}</div>`).join('')}</div>`;
+}
+$('#analyze').onclick = analyze;
+$('#toSim').onclick = () => {
+  const text = clean();
+  if (!text.trim()) { analyze(); return; }
+  if (text.length > 160) { const e = $('#chErr'); e.textContent = 'المحاكاة تعرض حتى 160 حرفًا. اختصر الجملة لتشاهدها حرفًا حرفًا (التحليل يعمل مع أي طول).'; e.classList.add('on'); return; }
+  simLoad(text); go(2);
+};
+analyze();
+
+/* ---------- restart ---------- */
+function stopAll(){ simStop(); mStop(); }
+function restart(){
+  stopAll(); simLoad(ORIGINAL); m.idx = -1; mRender(); lwRender(true); pr.idx = -1; pRender();
+  $$('#tokens .tok').forEach(x => x.classList.remove('on')); $('#tokExplain').textContent = 'اضغط على أحد أجزاء السطر بالأعلى.';
+  qState.fill(null); quizRender(); $('#userText').value = PRESETS[0]; analyze(); initExplain();
+  seen.clear(); seen.add(0); go(0);
+}
+$('#restartLesson').onclick = restart; $('#restart2').onclick = restart;
+renderSteps();
+}
+</script>
+</body>
+</html>
